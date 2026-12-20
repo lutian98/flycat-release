@@ -2,17 +2,17 @@
 
 本仓库仅用于发布 **Flycat 自研统一客户端**（Windows / macOS / Android）的打包安装包；源码独立维护，不在此仓库，也不存放源码压缩包或登录凭据。
 
-## 下载（v0.1.0 测试构建；macOS / Windows 已更新为 Flycat 统一客户端，Android 即将补齐）
+## 下载（v0.1.0 测试构建，Windows / macOS / Android）
 
 - 最新 Release：<https://github.com/lutian98/flycat-release/releases/latest>
 - 校验文件：[Flycat-0.1.0-SHA256SUMS](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-SHA256SUMS)
 
 | 平台 | 架构 | GitHub 下载 | 站点备用下载 |
 |---|---|---|---|
-| macOS | Apple 芯片 arm64 | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-arm64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-arm64.dmg) |
-| macOS | Intel x64 (amd64) | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-amd64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-amd64.dmg) |
-| Windows | x64 (amd64) | [setup.exe](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-windows-amd64-setup.exe) | [setup.exe](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-windows-amd64-setup.exe) |
-| Android | arm64 | APK 构建中，完成后在此补充 | — |
+| macOS | Apple 芯片 arm64 | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-arm64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-arm64.dmg?v=2) |
+| macOS | Intel x64 (amd64) | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-amd64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-amd64.dmg?v=2) |
+| Windows | x64 (amd64) | [setup.exe](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-windows-amd64-setup.exe) | [setup.exe](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-windows-amd64-setup.exe?v=2) |
+| Android | arm64 | [APK](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-android-arm64.apk) | [APK](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-android-arm64.apk?v=2) |
 
 > **v0.1.0 中仍保留旧 Tauri 原型的 `Flycat-0.1.0-macos-arm64.zip`**。它仅用于对照/回退，不是本次统一客户端；Windows、macOS、Android 请下载上表的 DMG / setup.exe / APK。`Flycat-0.1.0-SHA256SUMS` 包含当前安装包的 SHA-256。
 
