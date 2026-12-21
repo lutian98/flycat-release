@@ -41,7 +41,8 @@ jobs:
   macos:
     name: macOS ${{ matrix.arch }}
     if: inputs.platforms == 'all' || inputs.platforms == 'macos'
-    timeout-minutes: 35
+    # Intel DMG packaging on GitHub's macOS image takes ~30 min plus post steps.
+    timeout-minutes: 60
     runs-on: macos-latest
     strategy:
       fail-fast: false
