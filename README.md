@@ -4,13 +4,15 @@
 
 ## 下载（v0.1.0 测试构建，Windows / macOS / Android）
 
+> **2026-12-21 macOS 界面修订版已先行发布**：登录页密码框改进、Flycat 首页重新设计、首次启动提示暂时关闭、更换 Flycat 图标、修复仪表盘系统代理开关。macOS 版本号仍为 0.1.0，请下载覆盖安装；Windows/Android 后续同步，校验文件待全部平台更新后补齐。
+
 - 最新 Release：<https://github.com/lutian98/flycat-release/releases/latest>
 - 校验文件：[Flycat-0.1.0-SHA256SUMS](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-SHA256SUMS)
 
 | 平台 | 架构 | GitHub 下载 | 站点备用下载 |
 |---|---|---|---|
-| macOS | Apple 芯片 arm64 | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-arm64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-arm64.dmg?v=2) |
-| macOS | Intel x64 (amd64) | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-amd64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-amd64.dmg?v=2) |
+| macOS | Apple 芯片 arm64 | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-arm64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-arm64.dmg?v=2026122102) |
+| macOS | Intel x64 (amd64) | [DMG](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-macos-amd64.dmg) | [DMG](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-macos-amd64.dmg?v=2026122102) |
 | Windows | x64 (amd64) | [setup.exe](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-windows-amd64-setup.exe) | [setup.exe](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-windows-amd64-setup.exe?v=2) |
 | Android | arm64 | [APK](https://github.com/lutian98/flycat-release/releases/download/v0.1.0/Flycat-0.1.0-android-arm64.apk) | [APK](https://fc.363642.xyz/brand-assets/downloads/flycat/Flycat-0.1.0-android-arm64.apk?v=3) |
 
