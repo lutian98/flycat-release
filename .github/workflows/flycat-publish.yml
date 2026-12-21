@@ -1,0 +1,84 @@
+# Publishes artifacts produced by Flycat Build (same public repository).
+# Still a separate manual workflow: a build never publishes a release by itself.
+# Requires only the built-in token with job-scoped actions:read / contents:write.
+name: Flycat Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Flycat Build run id whose artifacts to publish
+        required: true
+      tag:
+        description: Release tag on lutian98/flycat-release
+        required: true
+        default: v0.1.5
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flycat-publish-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Publishing runs in this public repository, so the built-in, short-lived
+    # GITHUB_TOKEN can create the release; no RELEASE_REPO_TOKEN is needed.
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: flycat-*
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Collect installers
+        shell: bash
+        run: |
+          set -e
+          mkdir -p release
+          find artifacts -type f -printf '%p %s bytes\n'
+          while IFS= read -r -d '' file; do
+            base="$(basename "$file")"
+            case "$base" in
+              *.dmg|*-setup.exe|*.apk)
+                name="${base/FlClash-/Flycat-}"
+                cp "$file" "release/$name"
+                ;;
+            esac
+          done < <(find artifacts -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.apk' \) -print0)
+          test -n "$(ls -A release)"
+          # The in-app updater expects plain installer names (no release/
+          # prefix). Only installers enter the listings, never a checksum file.
+          cd release
+          shopt -s nullglob
+          installers=(Flycat-*.dmg Flycat-*-setup.exe Flycat-*.apk)
+          test "${#installers[@]}" -gt 0
+          # Flycat-only release assets: no FlClash-prefixed aliases.
+          sha256sum "${installers[@]}" > "Flycat-${TAG#v}-SHA256SUMS"
+          cd ..
+          ls -lh release
+          cat "release/Flycat-${TAG#v}-SHA256SUMS"
+        env:
+          TAG: ${{ inputs.tag }}
+
+      - name: Upload to public release repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -e
+          notes="Flycat 自研统一客户端测试构建（基于 FlClash，GPL-3.0）。由 GitHub Actions run ${RUN_ID} 构建。当前构建未做 Apple Developer ID 签名/公证与 Windows 代码签名，首次打开可能提示未知开发者。Android 使用 Flycat 自签名。"
+          if ! gh release view "$TAG" --repo lutian98/flycat-release >/dev/null 2>&1; then
+            gh release create "$TAG" --repo lutian98/flycat-release --title "Flycat $TAG" --notes "$notes"
+          fi
+          gh release upload "$TAG" release/* --repo lutian98/flycat-release --clobber
+          gh release view "$TAG" --repo lutian98/flycat-release --json url,assets --jq '{url, assets: [.assets[] | {name, size}]}'

@@ -1,0 +1,275 @@
+# Builds the private Flycat source from this public releases repository.
+# Triggered manually only; source access uses a repository-scoped, read-only deploy key.
+name: Flycat Build
+
+on:
+  # Manual only: a public repository must never run this workflow for an
+  # untrusted pull request, because it may read the private source repository.
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: flycat-app branch, tag or full commit SHA (pin a SHA for releases)
+        required: true
+        default: main
+      tag:
+        description: Version tag used to name the artifacts
+        required: true
+        default: v0.1.5
+      platforms:
+        description: Platforms to build (all, macos, android, windows)
+        required: true
+        default: windows
+
+permissions:
+  contents: read
+
+# One build per platform and tag: a duplicate dispatch supersedes the old one
+# instead of queueing another release build.
+concurrency:
+  group: flycat-build-${{ inputs.platforms }}-${{ inputs.tag }}-${{ inputs.source_ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  GO_VERSION: '1.27.3'
+  NDK_VERSION: r28c
+  IS_STABLE: 'true'
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
+    timeout-minutes: 35
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      # Source lives in lutian98/flycat-app (private). The deploy key below
+      # is read-only and scoped to that repository; it is never written to
+      # the repository, persisted in git config, or echoed to the log.
+      - uses: actions/checkout@v4
+        with:
+          repository: lutian98/flycat-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.FLYCAT_SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Fetch CA certificates
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+          echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | shasum -a 256 -c -
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Disable Impeller on Intel macOS
+        if: matrix.arch == 'amd64'
+        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+
+      - name: Package macOS DMG
+        run: dart tool/package.dart macos --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flycat-macos-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  android:
+    name: Android arm64
+    if: inputs.platforms == 'all' || inputs.platforms == 'android'
+    timeout-minutes: 50
+    runs-on: ubuntu-latest
+    steps:
+      # Source lives in lutian98/flycat-app (private). The deploy key below
+      # is read-only and scoped to that repository; it is never written to
+      # the repository, persisted in git config, or echoed to the log.
+      - uses: actions/checkout@v4
+        with:
+          repository: lutian98/flycat-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.FLYCAT_SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android/sdk/emulator /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache /usr/share/dotnet /usr/share/swift /opt/microsoft/msedge /usr/local/share/chromium /opt/google /opt/microsoft /usr/local/share/powershell /usr/local/share/boost /usr/local/share/ghcup /usr/local/aws-cli /usr/local/lib/node_modules /usr/share/kotlinc /usr/local/sdkman
+          sudo apt-get clean
+          df -h
+
+      - name: Fetch CA certificates
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+          echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Android signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS_VALUE: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD_VALUE: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD_VALUE: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
+          chmod 600 android/app/keystore.jks
+          {
+            printf 'keyAlias=%s\n' "$KEY_ALIAS_VALUE"
+            printf 'storePassword=%s\n' "$STORE_PASSWORD_VALUE"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD_VALUE"
+          } >> android/local.properties
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Package Android APK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_RELEASE_DEBUG: 'false'
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: |
+          set -o pipefail
+          df -h
+          dart tool/package.dart android --arch arm64 --tag ${{ inputs.tag }} --env stable -v 2>&1 | tee build.log
+          df -h
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flycat-android-arm64
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  windows:
+    name: Windows amd64
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
+    timeout-minutes: 60
+    runs-on: windows-2022
+    steps:
+      # Source lives in lutian98/flycat-app (private). The deploy key below
+      # is read-only and scoped to that repository; it is never written to
+      # the repository, persisted in git config, or echoed to the log.
+      - uses: actions/checkout@v4
+        with:
+          repository: lutian98/flycat-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.FLYCAT_SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Enable git long paths
+        run: git config --global core.longpaths true
+
+      - name: Fetch CA certificates
+        shell: bash
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+          echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: master
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Install NASM
+        shell: bash
+        run: |
+          choco install nasm --no-progress -y > /dev/null
+          echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      - name: Install Inno Setup
+        shell: bash
+        run: choco install innosetup --no-progress -y > /dev/null
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Package Windows installer
+        run: dart tool/package.dart windows --arch amd64 --tag ${{ inputs.tag }} --env stable -v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flycat-windows-amd64
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
