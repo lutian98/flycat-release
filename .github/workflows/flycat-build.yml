@@ -16,9 +16,9 @@ on:
         required: true
         default: v0.1.5
       platforms:
-        description: Platforms to build (all, macos, android, windows)
+        description: Platforms to build (all, macos, android, windows, linux)
         required: true
-        default: windows
+        default: all
 
 permissions:
   contents: read
@@ -34,6 +34,8 @@ env:
   GO_VERSION: '1.27.3'
   NDK_VERSION: r28c
   IS_STABLE: 'true'
+  LLVM_MINGW_VERSION: '20261104'
+  LLVM_MINGW_SHA256: 7d7f8387a8706639b0b47a629d6e23f8b3ef9acce67e9832b8cd4c5bb2816eab
 
 jobs:
   macos:
@@ -44,7 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, amd64]
+        # The Apple-silicon build is produced locally for speed; CI owns Intel.
+        arch: [amd64]
     steps:
       # Source lives in lutian98/flycat-app (private). The deploy key below
       # is read-only and scoped to that repository; it is never written to
@@ -102,9 +105,13 @@ jobs:
           retention-days: 3
 
   android:
-    name: Android arm64
+    name: Android ${{ matrix.arch }}
     if: inputs.platforms == 'all' || inputs.platforms == 'android'
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, armv7, amd64]
     runs-on: ubuntu-latest
     steps:
       # Source lives in lutian98/flycat-app (private). The deploy key below
@@ -191,26 +198,111 @@ jobs:
         run: |
           set -o pipefail
           df -h
-          dart tool/package.dart android --arch arm64 --tag ${{ inputs.tag }} --env stable -v 2>&1 | tee build.log
+          dart tool/package.dart android --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v 2>&1 | tee build.log
           df -h
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flycat-android-arm64
+          name: flycat-android-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux'
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-22.04
+            flutter-channel: stable
+          - arch: arm64
+            os: ubuntu-24.04-arm
+            flutter-channel: master
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lutian98/flycat-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.FLYCAT_SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Fetch CA certificates
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+          echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ matrix.flutter-channel }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev libsecret-1-dev
+
+      - name: Fetch dependencies
+        run: flutter pub get
+
+      - name: Package Linux packages
+        run: dart tool/package.dart linux --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flycat-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
           overwrite: true
           retention-days: 3
 
   windows:
-    name: Windows amd64
+    name: Windows ${{ matrix.arch }}
     if: inputs.platforms == 'all' || inputs.platforms == 'windows'
-    timeout-minutes: 60
-    runs-on: windows-2022
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: windows-2022
+            flutter-channel: master
+          - arch: arm64
+            os: windows-11-arm
+            flutter-channel: master
+    runs-on: ${{ matrix.os }}
     steps:
-      # Source lives in lutian98/flycat-app (private). The deploy key below
-      # is read-only and scoped to that repository; it is never written to
-      # the repository, persisted in git config, or echoed to the log.
+      - name: Setup Rust (Windows arm64)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://win.rustup.rs/aarch64" -OutFile rustup-init.exe
+          .\rustup-init.exe -y --default-toolchain stable
+          $cargoPath = "$env:USERPROFILE\.cargo\bin"
+          Add-Content $env:GITHUB_PATH $cargoPath
+
       - uses: actions/checkout@v4
         with:
           repository: lutian98/flycat-app
@@ -231,6 +323,7 @@ jobs:
           echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
 
       - uses: Swatinem/rust-cache@v2
+        if: matrix.arch == 'amd64'
         with:
           workspaces: |
             services/helper
@@ -239,7 +332,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: master
+          channel: ${{ matrix.flutter-channel }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
@@ -250,25 +343,41 @@ jobs:
           cache-dependency-path: concord/crates/tsnet/go/go.sum
 
       - name: Install NASM
+        if: matrix.arch == 'amd64'
         shell: bash
         run: |
           choco install nasm --no-progress -y > /dev/null
           echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
+      - name: Setup llvm-mingw (Windows arm64)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-aarch64"
+          $zip = "$env:RUNNER_TEMP\$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:LLVM_MINGW_SHA256) { throw "$name.zip does not match LLVM_MINGW_SHA256" }
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$name\bin"
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\LLVM\bin'
+
       - name: Install Inno Setup
-        shell: bash
-        run: choco install innosetup --no-progress -y > /dev/null
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --no-progress -y
+          }
 
       - name: Fetch dependencies
         run: flutter pub get
 
       - name: Package Windows installer
-        run: dart tool/package.dart windows --arch amd64 --tag ${{ inputs.tag }} --env stable -v
+        run: dart tool/package.dart windows --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flycat-windows-amd64
+          name: flycat-windows-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
           overwrite: true

@@ -48,18 +48,18 @@ jobs:
           while IFS= read -r -d '' file; do
             base="$(basename "$file")"
             case "$base" in
-              *.dmg|*-setup.exe|*.apk)
+              *.dmg|*-setup.exe|*.zip|*.apk|*.deb|*.rpm|*.AppImage)
                 name="${base/FlClash-/Flycat-}"
                 cp "$file" "release/$name"
                 ;;
             esac
-          done < <(find artifacts -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.apk' \) -print0)
+          done < <(find artifacts -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.zip' -o -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -print0)
           test -n "$(ls -A release)"
           # The in-app updater expects plain installer names (no release/
           # prefix). Only installers enter the listings, never a checksum file.
           cd release
           shopt -s nullglob
-          installers=(Flycat-*.dmg Flycat-*-setup.exe Flycat-*.apk)
+          installers=(Flycat-*.dmg Flycat-*-setup.exe Flycat-*.zip Flycat-*.apk Flycat-*.deb Flycat-*.rpm Flycat-*.AppImage)
           test "${#installers[@]}" -gt 0
           # Flycat-only release assets: no FlClash-prefixed aliases.
           sha256sum "${installers[@]}" > "Flycat-${TAG#v}-SHA256SUMS"
