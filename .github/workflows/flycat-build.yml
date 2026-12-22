@@ -41,14 +41,14 @@ jobs:
   macos:
     name: macOS ${{ matrix.arch }}
     if: inputs.platforms == 'all' || inputs.platforms == 'macos'
-    # Intel DMG packaging on GitHub's macOS image takes ~30 min plus post steps.
-    timeout-minutes: 60
+    # DMG packaging on GitHub's macOS runners takes about 30 min per architecture.
+    timeout-minutes: 90
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        # The Apple-silicon build is produced locally for speed; CI owns Intel.
-        arch: [amd64]
+        # Both macOS architectures are packaged on GitHub Actions.
+        arch: [amd64, arm64]
     steps:
       # Source lives in lutian98/flycat-app (private). The deploy key below
       # is read-only and scoped to that repository; it is never written to
