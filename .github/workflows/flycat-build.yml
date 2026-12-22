@@ -14,7 +14,7 @@ on:
       tag:
         description: Version tag used to name the artifacts
         required: true
-        default: v0.1.5
+        default: v0.1.6
       platforms:
         description: Platforms to build (all, macos, android, windows, linux)
         required: true

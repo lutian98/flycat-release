@@ -12,7 +12,7 @@ on:
       tag:
         description: Release tag on lutian98/flycat-release
         required: true
-        default: v0.1.5
+        default: v0.1.6
 
 permissions:
   contents: read
@@ -48,6 +48,9 @@ jobs:
           while IFS= read -r -d '' file; do
             base="$(basename "$file")"
             case "$base" in
+              *-portable.zip)
+                echo "skip Windows portable asset: $base"
+                ;;
               *.dmg|*-setup.exe|*.zip|*.apk|*.deb|*.rpm|*.AppImage)
                 name="${base/FlClash-/Flycat-}"
                 cp "$file" "release/$name"
