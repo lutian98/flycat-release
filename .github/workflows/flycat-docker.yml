@@ -10,12 +10,12 @@ on:
       tag:
         description: Image tag and manifest tag
         required: true
-        default: v0.1.7-pre.1
+        default: v0.1.0
       push_latest:
-        description: Also move ghcr.io/lutian98/flycat:latest (false for previews)
+        description: Also move ghcr.io/lutian98/flycat:latest
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
