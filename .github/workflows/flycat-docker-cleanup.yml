@@ -1,0 +1,69 @@
+name: Flycat Docker Cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Comma-separated old GHCR tags to delete (never latest)
+        required: true
+        default: v0.1.6-nas.1,v0.1.6-nas.1-amd64,v0.1.6-nas.1-arm64
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Delete requested old GHCR image tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          token = os.environ['GH_TOKEN']
+          wanted = {x.strip() for x in os.environ['TAGS'].split(',') if x.strip()}
+          if not wanted:
+              raise SystemExit('no tags requested')
+          protected = {'latest', 'v0.1.0', 'v0.1.0-amd64', 'v0.1.0-arm64'}
+          if wanted & protected:
+              raise SystemExit('refusing to delete protected tags: ' + str(sorted(wanted & protected)))
+          def api(method, path, body=None):
+              data = None if body is None else json.dumps(body).encode()
+              req = urllib.request.Request('https://api.github.com' + path, data=data, method=method,
+                  headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                           'Content-Type': 'application/json', 'User-Agent': 'flycat-docker-cleanup'})
+              try:
+                  with urllib.request.urlopen(req, timeout=40) as r:
+                      raw = r.read().decode()
+                      return r.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode()[:500]
+          versions = None
+          base = None
+          for owner_prefix in ('/users/lutian98', '/user'):
+              code, data = api('GET', f'{owner_prefix}/packages/container/flycat/versions?per_page=100')
+              print('list', owner_prefix, code, (len(data) if isinstance(data, list) else str(data)[:160]))
+              if code == 200 and isinstance(data, list):
+                  versions = data
+                  base = owner_prefix
+                  break
+          if versions is None:
+              raise SystemExit('could not list GHCR package versions')
+          for v in versions:
+              vtags = set((v.get('metadata', {}).get('container', {}) or {}).get('tags', []) or [])
+              hit = vtags & wanted
+              if not hit:
+                  continue
+              remaining = vtags - wanted
+              print('deleting version', v['id'], 'tags', sorted(vtags), 'matches', sorted(hit), 'remaining_tags', sorted(remaining))
+              code, data = api('DELETE', f'{base}/packages/container/flycat/versions/{v["id"]}')
+              print('delete', v['id'], code)
+              if code not in (204, 200):
+                  print('delete failed:', data)
+                  raise SystemExit(1)
+          print('requested old tags cleanup done')
+          PY
