@@ -10,12 +10,12 @@ on:
       tag:
         description: Image tag and manifest tag
         required: true
-        default: v0.1.6-nas.1
+        default: v0.1.7-pre.1
       push_latest:
-        description: Also move ghcr.io/lutian98/flycat:latest
+        description: Also move ghcr.io/lutian98/flycat:latest (false for previews)
         required: true
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -83,8 +83,8 @@ jobs:
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/lutian98/flycat-app" \
             --label "org.opencontainers.image.revision=${{ inputs.source_ref }}" \
             --label "org.opencontainers.image.version=${TAG}" \
-            --label "org.opencontainers.image.title=Flycat NAS" \
-            --label "org.opencontainers.image.description=Flycat NAS console, agent and headless Flycat Core in one image" \
+            --label "org.opencontainers.image.title=Flycat" \
+            --label "org.opencontainers.image.description=Flycat console, agent and headless Flycat Core in one image" \
             source
 
       - name: Smoke test ${{ matrix.arch }}
@@ -108,10 +108,11 @@ jobs:
           done
           cat /tmp/flycat-health.json
           grep -q '"ok":true' /tmp/flycat-health.json
-          curl -fsS http://127.0.0.1:18080/ | grep -q 'Flycat NAS'
-          curl -fsS http://127.0.0.1:18080/api/meta | grep -q '"name":"Flycat NAS"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'Flycat'
+          curl -fsS http://127.0.0.1:18080/api/meta | grep -q '"name":"Flycat"'
           docker exec flycat-smoke /opt/flycat-nas/concord run --help >/tmp/flycat-core-help.txt
           grep -q 'concord run' /tmp/flycat-core-help.txt
+          docker inspect --format '{{.Config.User}} {{.Config.Entrypoint}}' flycat-smoke
           docker exec flycat-smoke id
           echo "smoke test passed for ${{ matrix.arch }}"
 
