@@ -13,6 +13,11 @@ on:
         description: Release tag on lutian98/flycat-release
         required: true
         default: v0.1.6
+      prerelease:
+        description: Publish as a prerelease preview (not marked Latest)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -77,11 +82,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -e
           notes="Flycat 自研统一客户端测试构建（基于 FlClash，GPL-3.0）。由 GitHub Actions run ${RUN_ID} 构建。当前构建未做 Apple Developer ID 签名/公证与 Windows 代码签名，首次打开可能提示未知开发者。Android 使用 Flycat 自签名。"
           if ! gh release view "$TAG" --repo lutian98/flycat-release >/dev/null 2>&1; then
-            gh release create "$TAG" --repo lutian98/flycat-release --title "Flycat $TAG" --notes "$notes"
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release create "$TAG" --repo lutian98/flycat-release --title "Flycat $TAG" --notes "$notes" --prerelease
+            else
+              gh release create "$TAG" --repo lutian98/flycat-release --title "Flycat $TAG" --notes "$notes"
+            fi
           fi
           gh release upload "$TAG" release/* --repo lutian98/flycat-release --clobber
           gh release view "$TAG" --repo lutian98/flycat-release --json url,assets --jq '{url, assets: [.assets[] | {name, size}]}'

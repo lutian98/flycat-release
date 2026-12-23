@@ -19,6 +19,10 @@ on:
         description: Platforms to build (all, macos, android, windows, linux)
         required: true
         default: all
+      env:
+        description: Application environment written as APP_ENV (stable or pre)
+        required: true
+        default: stable
 
 permissions:
   contents: read
@@ -72,7 +76,7 @@ jobs:
         with:
           workspaces: |
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - uses: subosito/flutter-action@v2
@@ -95,7 +99,7 @@ jobs:
         run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
 
       - name: Package macOS DMG
-        run: dart tool/package.dart macos --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
+        run: dart tool/package.dart macos --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env ${{ inputs.env }} -v
 
       - uses: actions/upload-artifact@v4
         with:
@@ -143,7 +147,7 @@ jobs:
         with:
           workspaces: |
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - uses: subosito/flutter-action@v2
@@ -199,7 +203,7 @@ jobs:
         run: |
           set -o pipefail
           df -h
-          dart tool/package.dart android --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v 2>&1 | tee build.log
+          dart tool/package.dart android --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env ${{ inputs.env }} -v 2>&1 | tee build.log
           df -h
 
       - uses: actions/upload-artifact@v4
@@ -245,7 +249,7 @@ jobs:
         with:
           workspaces: |
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - uses: subosito/flutter-action@v2
@@ -269,7 +273,7 @@ jobs:
         run: flutter pub get
 
       - name: Package Linux packages
-        run: dart tool/package.dart linux --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
+        run: dart tool/package.dart linux --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env ${{ inputs.env }} -v
 
       - uses: actions/upload-artifact@v4
         with:
@@ -328,7 +332,7 @@ jobs:
         with:
           workspaces: |
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - uses: subosito/flutter-action@v2
@@ -374,7 +378,7 @@ jobs:
         run: flutter pub get
 
       - name: Package Windows installer
-        run: dart tool/package.dart windows --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env stable -v
+        run: dart tool/package.dart windows --arch ${{ matrix.arch }} --tag ${{ inputs.tag }} --env ${{ inputs.env }} -v
 
       - uses: actions/upload-artifact@v4
         with:
